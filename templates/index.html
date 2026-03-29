@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>gpt-does-stuff</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>gpt-does-stuff</h1>
+        <p class="subtitle">AI command-line agent powered by OpenAI &amp; Docker</p>
+
+        <div class="card">
+            <h2>New Run</h2>
+            <form id="run-form">
+                <div class="form-group">
+                    <label for="model">Model</label>
+                    <select id="model" name="model">
+                        <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
+                        <option value="gpt-4">gpt-4</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="goal">Goal</label>
+                    <input type="text" id="goal" name="goal" placeholder="e.g. print date and time" required>
+                </div>
+                <button type="submit" id="submit-btn">Run Agent</button>
+            </form>
+        </div>
+
+        <div id="task-output" class="card" style="display:none;">
+            <h2>Live Output <span id="task-status" class="badge">running</span></h2>
+            <pre id="output-content"></pre>
+        </div>
+
+        <div class="card">
+            <h2>Past Runs</h2>
+            {% if runs %}
+            <ul class="run-list">
+                {% for run in runs %}
+                <li>
+                    <a href="/runs/{{ run.filename }}">{{ run.name }}</a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted">No runs yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('run-form');
+        const outputCard = document.getElementById('task-output');
+        const outputContent = document.getElementById('output-content');
+        const statusBadge = document.getElementById('task-status');
+        const submitBtn = document.getElementById('submit-btn');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Starting...';
+            outputCard.style.display = 'block';
+            outputContent.textContent = '';
+            statusBadge.textContent = 'running';
+            statusBadge.className = 'badge running';
+
+            const formData = new FormData(form);
+            const resp = await fetch('/run', { method: 'POST', body: formData });
+            const data = await resp.json();
+
+            if (data.error) {
+                outputContent.textContent = 'Error: ' + data.error;
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Run Agent';
+                return;
+            }
+
+            const taskId = data.task_id;
+            const poll = setInterval(async () => {
+                const statusResp = await fetch('/status/' + taskId);
+                const status = await statusResp.json();
+                outputContent.textContent = status.output || '(waiting for output...)';
+                outputContent.scrollTop = outputContent.scrollHeight;
+                statusBadge.textContent = status.status;
+                statusBadge.className = 'badge ' + status.status;
+
+                if (status.status !== 'running') {
+                    clearInterval(poll);
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Run Agent';
+                }
+            }, 2000);
+        });
+    </script>
+</body>
+</html>
